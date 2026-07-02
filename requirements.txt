@@ -1,0 +1,6 @@
+fastapi
+uvicorn[standard]
+gunicorn
+scikit-learn
+groq
+python-dotenv
