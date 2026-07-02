@@ -171,12 +171,18 @@ def parse_table_rows(html: str) -> tuple[list[dict], list[str]]:
                 test_type = val
                 break
 
-        if not test_type:
-            # Try to extract a short code from the image src filename.
-            src = type_img.get("src", "")
-            basename = src.rsplit("/", 1)[-1].rsplit(".", 1)[0]  # e.g. "K" from ".../K.png"
-            if basename and re.match(r"^[A-Za-z]{1,3}$", basename):
-                test_type = basename.upper()
+        if not test_type or test_type.lower() == "assessment icon":
+            # Fallback heuristic based on name/description keywords for common K/P/A/B/C/D/S types
+            name_lower = name.lower()
+            desc_lower = description.lower()
+            if "personality" in name_lower or "behaviour" in desc_lower or "behavior" in desc_lower or "opq" in name_lower:
+                test_type = "P" # Personality
+            elif "reasoning" in name_lower or "ability" in desc_lower or "cognitive" in desc_lower:
+                test_type = "A" # Ability
+            elif "knowledge" in name_lower or "framework" in name_lower or "technologies" in name_lower or "language" in name_lower:
+                test_type = "K" # Knowledge
+            else:
+                test_type = "S" # Skills (Default for technical/coding tests)
 
         # ---- url ---------------------------------------------------------
         # Construct a best-effort product URL from the name slug.

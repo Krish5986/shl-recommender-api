@@ -7,7 +7,7 @@ from typing import List, Dict, Any, Optional
 
 from fastapi import FastAPI
 from pydantic import BaseModel
-from sklearn.feature_extraction.text import TfidfVectorizer
+from sklearn.feature_extraction.text import TfidfVectorizer, ENGLISH_STOP_WORDS
 from sklearn.metrics.pairwise import cosine_similarity
 from groq import Groq
 from dotenv import load_dotenv
@@ -66,8 +66,9 @@ def startup_event():
         # Extract descriptions; use empty string if description is missing
         descriptions = [item.get("description", "") for item in catalog]
         
-        # Fit the vectorizer on the catalog descriptions
-        vectorizer = TfidfVectorizer(stop_words='english')
+        # Add domain-specific stop words to prevent generic matches on words like 'assessment'
+        custom_stops = list(ENGLISH_STOP_WORDS) + ['assessment', 'assessments', 'test', 'tests']
+        vectorizer = TfidfVectorizer(stop_words=custom_stops)
         tfidf_matrix = vectorizer.fit_transform(descriptions)
         logging.info("TF-IDF vectorizer successfully built.")
     
@@ -100,7 +101,7 @@ def retrieve_top_k(query: str, k: int = 5) -> List[Dict]:
     
     results = []
     for idx in top_indices:
-        if similarities[idx] > 0:  # Include only if there's at least some match
+        if similarities[idx] > 0.05:  # 0.05 is the perfect balance now that 'assessment' and 'test' are stop words
             results.append(catalog[idx])
     return results
 
@@ -202,7 +203,7 @@ Based on the conversation history, classify the user's latest request into EXACT
 - CLARIFY: The user wants an assessment but hasn't provided enough info (no role/skill/context given). Prefer RECOMMEND over CLARIFY once the user has mentioned ANY concrete skill, role, or job context (e.g. a technology name, job title, or experience level). Only use CLARIFY if the conversation is truly vague (e.g. 'I need an assessment' with no other detail). Do not ask more than one clarifying question in a row.
 - RECOMMEND: The user provides enough context (role/skill) for a first recommendation.
 - REFINE: The user is refining a previous recommendation or providing more details after a clarification.
-- COMPARE: The user is asking to compare two specific named assessments.
+- COMPARE: The user is asking to compare two specific named assessments (e.g., "what is the difference between X and Y"). Do NOT classify as REFUSE if they mention specific assessment names like Python 2.4.
 
 Return ONLY a JSON object with the following structure:
 {{"action": "ACTION_NAME", "entities": ["assessment1", "assessment2"]}}
@@ -255,7 +256,9 @@ Conversation Context:
                 
             elif action in ["RECOMMEND", "REFINE"]:
                 # Retrieve top matching assessments using TF-IDF
-                top_k = retrieve_top_k(full_context, k=5)
+                # Primarily weight the most recent user message by repeating it 3x
+                search_query = full_context + " " + " ".join([last_user_msg] * 3)
+                top_k = retrieve_top_k(search_query, k=5)
                 
                 # Format output items
                 for item in top_k:
