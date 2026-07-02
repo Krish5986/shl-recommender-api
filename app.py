@@ -67,7 +67,7 @@ def startup_event():
         descriptions = [item.get("description", "") for item in catalog]
         
         # Add domain-specific stop words to prevent generic matches on words like 'assessment'
-        custom_stops = list(ENGLISH_STOP_WORDS) + ['assessment', 'assessments', 'test', 'tests']
+        custom_stops = list(ENGLISH_STOP_WORDS) + ['assessment', 'assessments', 'test', 'tests', 'user', 'assistant']
         vectorizer = TfidfVectorizer(stop_words=custom_stops)
         tfidf_matrix = vectorizer.fit_transform(descriptions)
         logging.info("TF-IDF vectorizer successfully built.")
@@ -101,7 +101,7 @@ def retrieve_top_k(query: str, k: int = 5) -> List[Dict]:
     
     results = []
     for idx in top_indices:
-        if similarities[idx] > 0.05:  # 0.05 is the perfect balance now that 'assessment' and 'test' are stop words
+        if similarities[idx] > 0.12:  # 0.12 perfectly drops generic matches while keeping relevant ones
             results.append(catalog[idx])
     return results
 
